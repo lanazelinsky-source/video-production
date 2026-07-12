@@ -24,14 +24,15 @@ src/
                                turns voiceover timestamps into frame numbers.
 
   components/                 Reusable, episode-agnostic building blocks
-    ParchmentBackground.tsx    The page every scene builds on
-    PhotoPlate.tsx              Frames scene art as a photograph on the page
-    KenBurns.tsx                Slow zoom/pan background image (put inside
-                                 a PhotoPlate)
-    CharacterCutout.tsx         Cut-out character: slide in, bob, fade
-    TextOverlay.tsx             Date/place captions ("slug") and quotes,
-                                 sit on the parchment margin
-    Vignette.tsx                 Warm edge-darkening inside a PhotoPlate
+    ParchmentBackground.tsx    The locked page every scene sits on —
+                                 mount once per episode, never per scene
+    SceneAsset.tsx               The one layer primitive: full x/y/width/
+                                 height/rotation control (static or
+                                 animated) for midground art, characters,
+                                 and props alike
+    TextOverlay.tsx             Date/place captions ("slug") and quotes
+    Vignette.tsx                 Warm edge-darkening — mount once per
+                                 episode, alongside ParchmentBackground
     Flash.tsx                    Brief light pulse — the "portal" hook only
 
   episodes/
@@ -54,21 +55,71 @@ Each **episode** = one folder under `src/episodes/<episode-id>/` with a
 composition component + a `timeline.ts`, plus a matching
 `public/episodes/<episode-id>/` folder for its images and voiceover MP3.
 Clara (the narrator) isn't episode-specific — once you provide her PNGs,
-put them in `public/clara/` and add a `<ClaraCutout>`-style wrapper around
-`CharacterCutout` if she needs recurring framing; the component itself
-already supports any character.
+put them in `public/clara/`; she's placed with the same `<SceneAsset>`
+every other character uses.
+
+## Scene architecture: locked background, animated midground/foreground
+
+Every episode composition has the same three-layer shape:
+
+```tsx
+<AbsoluteFill>
+  <ParchmentBackground />   {/* locked background — mounted once, outside TransitionSeries */}
+  <TransitionSeries>       {/* midground + foreground content, cut into scenes */}
+    ...
+  </TransitionSeries>
+  <Vignette />              {/* also mounted once, outside TransitionSeries */}
+</AbsoluteFill>
+```
+
+`ParchmentBackground` and `Vignette` sit *outside* the `<TransitionSeries>`,
+as direct children of the root `<AbsoluteFill>`. That's what makes the
+background "locked": it's a single persistent layer that's mounted once
+for the whole episode and never re-mounted, re-faded, or swapped when
+scenes transition — only the midground/foreground content inside
+`<TransitionSeries>` cuts between scenes. Don't put either of them inside
+a `<TransitionSeries.Sequence>`.
+
+Everything else in a scene — background art, set pieces, characters,
+props — is a `<SceneAsset>`: one primitive with full, explicit control
+over position, size, and rotation. There's no implicit full-bleed
+"cover" mode and no bordered photo frame; every asset is placed by
+number:
+
+```tsx
+<SceneAsset
+  src={staticFile("episodes/<episode-id>/some-art.png")}
+  durationInFrames={scene.durationInFrames}
+  from={{ x: 50, y: 46, width: 42, rotation: -3 }}   // starting pose
+  to={{ x: 50, y: 46, width: 260, rotation: -3 }}     // ending pose (omit for a static asset)
+  animateFrames={70}       // optional: move takes 70f, then holds at `to` (defaults to the full duration)
+  anchorX={50} anchorY={100} // where in the asset's own box (x, y) refers to — e.g. 50/100 for a standing character's feet
+  edgeFade                 // optional soft alpha falloff so rectangular art blends into the parchment
+  bob={{ amplitudePx: 4, periodFrames: 40 }} // optional continuous sine bob, e.g. a "walking" character
+  fadeInFrames={0} fadeOutFrames={0}
+/>
+```
+
+`x`/`y`/`width`/`height` are all percent of the 1920x1080 frame — pick
+whatever numbers place and scale the asset the way you want. A large
+`width` (e.g. 130+) on a 16:9 source image overscans the frame like a
+background; a small `width` (e.g. 20-40) reads as a prop or character.
+There's no separate "background art" component — the era backdrop, the
+bridge object, and a character are all just `<SceneAsset>` with
+different poses, stacked by JSX order (earlier = further back).
 
 ## Style rules
 
 Defined in `src/config/style.ts` — always pull from here, don't invent
 new colors/fonts per scene.
 
-- **Every scene builds on a light, vintage-parchment page.** Put
-  `<ParchmentBackground>` at the base of every scene, then frame the
-  scene's art in a `<PhotoPlate>` — an inset, bordered "photograph"
-  sitting on the page, not a full-bleed image. Captions live on the
-  parchment margin below the plate (`TextOverlay position="caption-strip"`),
-  not over the art.
+- **Every episode builds on a light, vintage-parchment page, locked for
+  the whole episode.** `<ParchmentBackground>` (and `<Vignette>`) mount
+  once, outside `<TransitionSeries>` — see
+  [Scene architecture](#scene-architecture-locked-background-animated-midgroundforeground).
+  Scene art is not boxed in a frame; it's a `<SceneAsset>` placed and
+  scaled directly on the page, like a cut-out on a scrapbook page, not a
+  photograph in a border.
 - **Palette**: muted and warm-neutral (`palette.ink`, `.slate`, `.dusk`,
   `.paper`). `palette.paper` (parchment) is the base every scene sits on;
   `palette.ink` is the dark text/linework color on top of it. Exactly
@@ -84,18 +135,19 @@ new colors/fonts per scene.
   seconds, not a snap-zoom.
   - **The one documented exception**: a "portal" cold open, where the
     camera dives through the bridge object into another era, should feel
-    fast — use `portalEasing` (an accelerating ease-in) on that scene's
-    `<KenBurns>` with a steep `endScale` (e.g. `6`), pair it with a brief
-    `<Flash>` right before the cut, and keep the scene's own
+    fast — use `portalEasing` on that `<SceneAsset>`'s `easing` prop with
+    a steep `width` jump in its `to` pose (e.g. `42 -> 260`), pair it
+    with a brief `<Flash>` right before the cut, and keep the scene's own
     `durationInFrames` short. This is specific to that one moment; every
     other scene stays on `documentaryEasing`.
 - **Motion is simple**: characters are flat cut-out PNGs that slide,
   bob, and fade — no rigging, no per-limb animation.
-- **Ken Burns panning needs overscan.** If a `<KenBurns>` pans
-  (`startOffset`/`endOffset` non-zero), keep `scale` at or above
-  `1 + 2 * maxOffsetPercent / 100` for the whole move — settling scale
-  back down to `1` while still panned will reveal the plate behind the
-  image at the edge.
+- **Avoid double vignettes.** `edgeFade` on a `<SceneAsset>` and the
+  episode-level `<Vignette>` both darken toward the edges — stacking
+  both on an asset that already covers the full frame reads as too
+  heavy. Reserve `edgeFade` for smaller prop-like assets (it can even be
+  a deliberate iris/lens look, like the portal hook's zoomed-in key);
+  let full-frame backdrops rely on `<Vignette>` alone.
 
 ## Building a new episode from assets
 
@@ -113,19 +165,20 @@ new colors/fonts per scene.
 
 3. **Write the composition.** Copy the shape of
    `src/episodes/test-scene/TestScene.tsx`:
-   - Wrap everything in `<AbsoluteFill>` with a `<ParchmentBackground />`
-     as its first child, sitting behind the `<TransitionSeries>`.
+   - Wrap everything in `<AbsoluteFill>` with `<ParchmentBackground />`
+     and `<Vignette />` as direct children, outside the
+     `<TransitionSeries>` (see
+     [Scene architecture](#scene-architecture-locked-background-animated-midgroundforeground)).
    - Add `<Audio src={staticFile("episodes/<episode-id>/voiceover.mp3")} />`
      once, at the top, **outside** the `<TransitionSeries>` — the VO plays
      continuously for the whole episode; only the visuals are cut into
      scenes.
    - Each scene is a `<TransitionSeries.Sequence durationInFrames={...}>`
-     containing a `<PhotoPlate>` (wrapping a `<KenBurns>` background,
-     optionally a `<Vignette>`, and optional `<CharacterCutout>` layers)
-     plus an optional `<TextOverlay position="caption-strip">` as a
-     sibling of the plate, in the parchment margin below it (wrap it in
-     its own `<Sequence>` if it shouldn't be visible for the scene's full
-     length — see the test scene's caption for the pattern).
+     containing one or more `<SceneAsset>` layers (background art,
+     characters, props — stacked in JSX order, back to front) plus an
+     optional `<TextOverlay>` (wrap it in its own `<Sequence>` if it
+     shouldn't be visible for the scene's full length — see the test
+     scene's caption for the pattern).
    - Put a `<TransitionSeries.Transition presentation={fade()}
      timing={linearTiming({ durationInFrames: N })} />` between scenes
      that should cross-fade / match-cut. For a hard cut, omit the
@@ -224,16 +277,17 @@ e.g. `npx remotion render TestScene out/test-scene.mp4`.
 ## The test scene
 
 `TestScene` (`src/episodes/test-scene/`) is a 15-second proof of concept
-exercising every piece of the pipeline: a fast "portal" hook — an
-extreme close-up on a bridge object (a brass key), a "Newburyport, 1795"
-caption fading in, then the camera diving hard into the key
-(`portalEasing` + `<Flash>`) and arriving in another era by ~2.5s —
-followed by a second scene, back at the channel's normal unhurried pace,
-where a character slides in over a background and gently bobs. All
-three images in `public/episodes/test-scene/` are **placeholders**
-generated to test layout and motion, not final art — swap them for real
-assets (and add `voiceover.mp3` + real timestamps) once the
-motion/pacing reads right.
+exercising every piece of the pipeline: a locked parchment background
+and vignette that never change, a fast "portal" hook — an extreme
+close-up on a bridge object (a brass key) as a midground `<SceneAsset>`,
+a "Newburyport, 1795" caption fading in, then the camera diving hard
+into the key (`portalEasing` + `<Flash>`) and arriving in another era by
+~2.5s — followed by a second scene, back at the channel's normal
+unhurried pace, where a midground backdrop settles and a foreground
+character `<SceneAsset>` slides in and bobs. All three images in
+`public/episodes/test-scene/` are **placeholders** generated to test
+layout and motion, not final art — swap them for real assets (and add
+`voiceover.mp3` + real timestamps) once the motion/pacing reads right.
 
 Not every episode needs the fast dive-in — it's the right call for a
 cold open built specifically around "the viewer travels through the

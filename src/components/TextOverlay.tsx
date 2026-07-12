@@ -9,13 +9,7 @@ export type TextOverlayProps = {
   /** Optional second line, e.g. a quote attribution. */
   secondary?: string;
   variant?: "slug" | "quote";
-  /**
-   * "caption-strip" sits in the parchment margin below a `PhotoPlate`
-   * (the default `PhotoPlate` inset leaves ~19% of the frame free at the
-   * bottom for this). "lower-third"/"center" overlay the full frame,
-   * for full-bleed scenes that don't use a `PhotoPlate`.
-   */
-  position?: "caption-strip" | "lower-third" | "center";
+  position?: "lower-third" | "center";
   fadeInFrames?: number;
   fadeOutFrames?: number;
 };
@@ -30,7 +24,7 @@ export const TextOverlay: React.FC<TextOverlayProps> = ({
   primary,
   secondary,
   variant = "slug",
-  position = "caption-strip",
+  position = "lower-third",
   fadeInFrames = 20,
   fadeOutFrames = 20,
 }) => {
@@ -55,11 +49,9 @@ export const TextOverlay: React.FC<TextOverlayProps> = ({
   });
 
   const containerStyle: React.CSSProperties =
-    position === "caption-strip"
-      ? { justifyContent: "flex-end", alignItems: "flex-start", padding: "0 9% 6% 9%" }
-      : position === "lower-third"
-        ? { justifyContent: "flex-end", alignItems: "flex-start", padding: "0 8% 10% 8%" }
-        : { justifyContent: "center", alignItems: "center", padding: "0 12%" };
+    position === "lower-third"
+      ? { justifyContent: "flex-end", alignItems: "flex-start", padding: "0 8% 10% 8%" }
+      : { justifyContent: "center", alignItems: "center", padding: "0 12%" };
 
   return (
     <AbsoluteFill style={{ ...containerStyle, display: "flex", flexDirection: "column" }}>
