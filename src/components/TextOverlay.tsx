@@ -9,7 +9,13 @@ export type TextOverlayProps = {
   /** Optional second line, e.g. a quote attribution. */
   secondary?: string;
   variant?: "slug" | "quote";
-  position?: "lower-third" | "center";
+  /**
+   * "caption-strip" sits in the parchment margin below a `PhotoPlate`
+   * (the default `PhotoPlate` inset leaves ~19% of the frame free at the
+   * bottom for this). "lower-third"/"center" overlay the full frame,
+   * for full-bleed scenes that don't use a `PhotoPlate`.
+   */
+  position?: "caption-strip" | "lower-third" | "center";
   fadeInFrames?: number;
   fadeOutFrames?: number;
 };
@@ -24,7 +30,7 @@ export const TextOverlay: React.FC<TextOverlayProps> = ({
   primary,
   secondary,
   variant = "slug",
-  position = "lower-third",
+  position = "caption-strip",
   fadeInFrames = 20,
   fadeOutFrames = 20,
 }) => {
@@ -49,9 +55,11 @@ export const TextOverlay: React.FC<TextOverlayProps> = ({
   });
 
   const containerStyle: React.CSSProperties =
-    position === "lower-third"
-      ? { justifyContent: "flex-end", alignItems: "flex-start", padding: "0 8% 10% 8%" }
-      : { justifyContent: "center", alignItems: "center", padding: "0 12%" };
+    position === "caption-strip"
+      ? { justifyContent: "flex-end", alignItems: "flex-start", padding: "0 9% 6% 9%" }
+      : position === "lower-third"
+        ? { justifyContent: "flex-end", alignItems: "flex-start", padding: "0 8% 10% 8%" }
+        : { justifyContent: "center", alignItems: "center", padding: "0 12%" };
 
   return (
     <AbsoluteFill style={{ ...containerStyle, display: "flex", flexDirection: "column" }}>
@@ -60,7 +68,7 @@ export const TextOverlay: React.FC<TextOverlayProps> = ({
           <div
             style={{
               fontFamily: type.serif,
-              color: palette.paper,
+              color: palette.ink,
               fontSize: 40,
               letterSpacing: 3,
               textTransform: "uppercase",
@@ -76,7 +84,7 @@ export const TextOverlay: React.FC<TextOverlayProps> = ({
             <div
               style={{
                 fontFamily: type.serif,
-                color: palette.paper,
+                color: palette.ink,
                 fontSize: 48,
                 fontStyle: "italic",
                 lineHeight: 1.35,

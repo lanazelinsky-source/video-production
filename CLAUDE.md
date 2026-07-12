@@ -15,18 +15,24 @@ src/
 
   config/
     style.ts                  Design tokens: palette, serif font stack,
-                               documentaryEasing, fps. Import from here —
-                               never hardcode a color or font in a scene.
+                               documentaryEasing, portalEasing, fps. Import
+                               from here — never hardcode a color or font
+                               in a scene.
 
   lib/
     timing.ts                 secondsToFrames() and layOutCrossfadeScenes():
                                turns voiceover timestamps into frame numbers.
 
   components/                 Reusable, episode-agnostic building blocks
-    KenBurns.tsx               Slow zoom/pan background image
-    CharacterCutout.tsx        Cut-out character: slide in, bob, fade
-    TextOverlay.tsx            Date/place captions ("slug") and quotes
-    Vignette.tsx                Edge-darkening scrim for text legibility
+    ParchmentBackground.tsx    The page every scene builds on
+    PhotoPlate.tsx              Frames scene art as a photograph on the page
+    KenBurns.tsx                Slow zoom/pan background image (put inside
+                                 a PhotoPlate)
+    CharacterCutout.tsx         Cut-out character: slide in, bob, fade
+    TextOverlay.tsx             Date/place captions ("slug") and quotes,
+                                 sit on the parchment margin
+    Vignette.tsx                 Warm edge-darkening inside a PhotoPlate
+    Flash.tsx                    Brief light pulse — the "portal" hook only
 
   episodes/
     test-scene/                One folder per episode/composition
@@ -36,6 +42,9 @@ src/
                                  durationInFrames
 
 public/
+  textures/
+    parchment.png                The base page texture, shared by every
+                                  episode via <ParchmentBackground>
   episodes/
     test-scene/                 Images (and eventually voiceover.mp3) for
                                  this episode, referenced via staticFile()
@@ -54,10 +63,18 @@ already supports any character.
 Defined in `src/config/style.ts` — always pull from here, don't invent
 new colors/fonts per scene.
 
+- **Every scene builds on a light, vintage-parchment page.** Put
+  `<ParchmentBackground>` at the base of every scene, then frame the
+  scene's art in a `<PhotoPlate>` — an inset, bordered "photograph"
+  sitting on the page, not a full-bleed image. Captions live on the
+  parchment margin below the plate (`TextOverlay position="caption-strip"`),
+  not over the art.
 - **Palette**: muted and warm-neutral (`palette.ink`, `.slate`, `.dusk`,
-  `.paper`). Exactly **one** warm accent color (`palette.accent`, a
-  brass/amber) — use it sparingly, for the one thing per scene that
-  should draw the eye (a caption's rule line, a lantern glow, a detail).
+  `.paper`). `palette.paper` (parchment) is the base every scene sits on;
+  `palette.ink` is the dark text/linework color on top of it. Exactly
+  **one** warm accent color (`palette.accent`, a brass/amber) — use it
+  sparingly, for the one thing per scene that should draw the eye (a
+  caption's rule line, a lantern glow, a detail).
 - **Typography**: serif only (`type.serif`). No sans-serif, no display
   fonts — this should read like a documentary title card, not a lower
   third.
@@ -65,8 +82,20 @@ new colors/fonts per scene.
   `documentaryEasing` (a slow ease-in-out), never linear or springy/
   bouncy easing. Ken Burns zooms/pans should be barely-there over many
   seconds, not a snap-zoom.
+  - **The one documented exception**: a "portal" cold open, where the
+    camera dives through the bridge object into another era, should feel
+    fast — use `portalEasing` (an accelerating ease-in) on that scene's
+    `<KenBurns>` with a steep `endScale` (e.g. `6`), pair it with a brief
+    `<Flash>` right before the cut, and keep the scene's own
+    `durationInFrames` short. This is specific to that one moment; every
+    other scene stays on `documentaryEasing`.
 - **Motion is simple**: characters are flat cut-out PNGs that slide,
   bob, and fade — no rigging, no per-limb animation.
+- **Ken Burns panning needs overscan.** If a `<KenBurns>` pans
+  (`startOffset`/`endOffset` non-zero), keep `scale` at or above
+  `1 + 2 * maxOffsetPercent / 100` for the whole move — settling scale
+  back down to `1` while still panned will reveal the plate behind the
+  image at the edge.
 
 ## Building a new episode from assets
 
@@ -84,17 +113,19 @@ new colors/fonts per scene.
 
 3. **Write the composition.** Copy the shape of
    `src/episodes/test-scene/TestScene.tsx`:
-   - Wrap everything in `<AbsoluteFill style={{ backgroundColor: palette.ink }}>`.
+   - Wrap everything in `<AbsoluteFill>` with a `<ParchmentBackground />`
+     as its first child, sitting behind the `<TransitionSeries>`.
    - Add `<Audio src={staticFile("episodes/<episode-id>/voiceover.mp3")} />`
      once, at the top, **outside** the `<TransitionSeries>` — the VO plays
      continuously for the whole episode; only the visuals are cut into
      scenes.
    - Each scene is a `<TransitionSeries.Sequence durationInFrames={...}>`
-     containing a `<KenBurns>` background, optionally a `<Vignette>`,
-     optional `<CharacterCutout>` layers, and optional `<TextOverlay>`
-     (wrap `TextOverlay` in its own `<Sequence>` if it shouldn't be
-     visible for the scene's full length — see the test scene's caption
-     for the pattern).
+     containing a `<PhotoPlate>` (wrapping a `<KenBurns>` background,
+     optionally a `<Vignette>`, and optional `<CharacterCutout>` layers)
+     plus an optional `<TextOverlay position="caption-strip">` as a
+     sibling of the plate, in the parchment margin below it (wrap it in
+     its own `<Sequence>` if it shouldn't be visible for the scene's full
+     length — see the test scene's caption for the pattern).
    - Put a `<TransitionSeries.Transition presentation={fade()}
      timing={linearTiming({ durationInFrames: N })} />` between scenes
      that should cross-fade / match-cut. For a hard cut, omit the
@@ -193,10 +224,19 @@ e.g. `npx remotion render TestScene out/test-scene.mp4`.
 ## The test scene
 
 `TestScene` (`src/episodes/test-scene/`) is a 15-second proof of concept
-exercising every piece of the pipeline: an extreme close-up hook on a
-bridge object (a brass key) with a "Newburyport, 1795" caption fading
-in, cross-fading/match-cutting into a second scene where a character
-slides in over a background and gently bobs. All three images in
-`public/episodes/test-scene/` are **placeholders** generated to test
-layout and motion, not final art — swap them for real assets (and add
-`voiceover.mp3` + real timestamps) once the motion/pacing reads right.
+exercising every piece of the pipeline: a fast "portal" hook — an
+extreme close-up on a bridge object (a brass key), a "Newburyport, 1795"
+caption fading in, then the camera diving hard into the key
+(`portalEasing` + `<Flash>`) and arriving in another era by ~2.5s —
+followed by a second scene, back at the channel's normal unhurried pace,
+where a character slides in over a background and gently bobs. All
+three images in `public/episodes/test-scene/` are **placeholders**
+generated to test layout and motion, not final art — swap them for real
+assets (and add `voiceover.mp3` + real timestamps) once the
+motion/pacing reads right.
+
+Not every episode needs the fast dive-in — it's the right call for a
+cold open built specifically around "the viewer travels through the
+object into a different era." An episode that opens on the object
+without that time-jump framing should stay on the normal
+`documentaryEasing` pace.

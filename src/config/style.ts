@@ -4,21 +4,26 @@ import { Easing } from "remotion";
  * Shared design tokens. Keep the whole channel visually consistent by
  * always pulling colors, type, and easing from here instead of
  * hardcoding values in scene components.
+ *
+ * Every episode builds on a light, vintage-parchment page — `palette.paper`
+ * is the base every scene sits on (see `ParchmentBackground` /
+ * `PhotoPlate`), and `palette.ink` is the dark ink color for text and
+ * linework on top of it.
  */
 
 export const palette = {
-  // Near-black warm charcoal — base background for every scene.
-  ink: "#1c1a17",
-  // Muted mid-tone, used for secondary shapes / vignette layers.
-  slate: "#4a463f",
-  // Desaturated blue-grey, alternate era backdrop tone.
-  dusk: "#3c4a52",
-  // Warm paper tone — primary text color on dark backgrounds.
-  paper: "#ede6d6",
+  // Warm parchment — the base every scene builds on.
+  paper: "#ece0c8",
+  // Dark warm ink — primary text/linework color on the parchment.
+  ink: "#2a2118",
+  // Muted warm grey-brown, used for secondary shapes / plate borders.
+  slate: "#8a7c68",
+  // Desaturated blue-grey, alternate era backdrop tone (inside photo art).
+  dusk: "#4d5c64",
   // The one warm accent color allowed by the style rules (brass/amber).
-  accent: "#c98a3b",
-  // Low-opacity black for vignettes and scrims behind text.
-  scrim: "rgba(10, 9, 7, 0.55)",
+  accent: "#9c5f1e",
+  // Warm sepia, low opacity — vignettes inside photo plates.
+  scrim: "rgba(58, 42, 20, 0.35)",
 } as const;
 
 export const type = {
@@ -32,5 +37,13 @@ export const type = {
  * reads as deliberate camera work, not a UI transition.
  */
 export const documentaryEasing = Easing.bezier(0.33, 0, 0.2, 1);
+
+/**
+ * The one documented exception to "always slow": a cold open that
+ * plunges into the bridge object to arrive in another era should
+ * accelerate hard into the cut, like falling through it. Use only for
+ * that specific "portal" moment, not for ordinary Ken Burns motion.
+ */
+export const portalEasing = Easing.in(Easing.cubic);
 
 export const fps = 30;
